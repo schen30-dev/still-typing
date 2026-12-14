@@ -697,6 +697,30 @@ pack.children.forEach(o => { if (o.material && o.material.transparent) o.castSha
   addBody('loose'+i, g, x, z, r, .22, { pick:false, fp:{hw:.16,hd:.17,top:.004,land:0}, cs:{ op:.22, m:.03, w:.3, d:.3, r:.06 } }); });
 const PACK_IN = [['still-here',30,30,-14],['need-a-min',70,26,12],['you-okay',50,48,-4],['saw-it-ty',26,68,9],['busy-but-alive',73,64,-16],['no-rush',47,82,3],['sorry-i-froze',62,44,172]];
 
+/* a second pack next to it: the new header card (yellow, designed in Figma), same stickers inside */
+const pack2CardTex = ctex(1188, 600, ()=>{});
+const hdrImg = new Image(); hdrImg.src = pkSrc('header'); // Figma: sticker pack · header card (final)
+function drawPack2Card(){ const c = pack2CardTex.userData.canvas, g = c.getContext('2d'), w = c.width, h = c.height; g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,w,h);
+  if (!hdrImg.complete || !hdrImg.naturalWidth) return;
+  g.drawImage(hdrImg, 0, 0, w, h); noise(g, w, h, 5);
+  g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(14, 0, w-28, 3); g.globalCompositeOperation = 'source-over'; // the fold over the top of the bag
+  [w*.14, w*.86].forEach(x => { const gr = g.createLinearGradient(0, h-40, 0, h-31); gr.addColorStop(0,'#f4f4f6'); gr.addColorStop(1,'#9a9aa2'); g.fillStyle = gr; g.fillRect(x-24, h-40, 48, 8); }); // staples
+  pack2CardTex.needsUpdate = true; }
+hdrImg.decode().catch(()=>{}).then(drawPack2Card);
+const pack2 = new THREE.Group();
+{ const PW = .9, PD = 1.43, Z0 = -.715, CD = .475, ZP = -.225, DZ = .105; // the card is 2:1 (taller than the pink one), so the bag is longer at the top; the pouch is the same size
+  const sm = t => { t = Math.min(1, Math.max(0, t/.32)); return t*t*(3-2*t); };
+  const pil = (x,z) => .006 + .036*sm(1-Math.abs(x)/(PW/2))*sm((z-ZP)/(PD/2-ZP)*2 > 1 ? 2-(z-ZP)/(PD/2-ZP)*2 : (z-ZP)/(PD/2-ZP)*2) + .0015*n3(x*6, z*6, 9);
+  const bagM = new THREE.MeshStandardMaterial({ map: bagTex, transparent: true, roughness: .16, depthWrite: false, side: THREE.DoubleSide });
+  const top = sheet(PW, PD, bagM, (x,z) => z < ZP ? .006 : pil(x,z), 28); top.renderOrder = 2; pack2.add(top);
+  const bot = new THREE.Mesh(new THREE.PlaneGeometry(PW, PD).rotateX(-Math.PI/2), new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: .1, roughness: .2, depthWrite: false })); bot.position.y = .002; pack2.add(bot);
+  [['still-here',-.2,-.14,.45],['need-a-min',.18,-.17,-.35],['you-okay',-.03,.06,.12],['saw-it-ty',.22,.17,-.2],['busy-but-alive',-.21,.29,.55],['no-rush',.13,.37,-.08],['sorry-i-froze',-.06,.4,2.95]].forEach(([k,x,z,r],i) => {
+    const m = stickerMesh(k); m.position.set(x, .006 + i*.0025, z + DZ); m.rotation.y = r; m.userData.decal = true; pack2.add(m); });
+  const card = new THREE.Mesh(new THREE.PlaneGeometry(.94, CD).rotateX(-Math.PI/2), new THREE.MeshStandardMaterial({ map: pack2CardTex, alphaTest: .5, roughness: .62, side: THREE.DoubleSide })); card.position.set(0, .024, Z0 + CD/2); pack2.add(card);
+  const edge = new THREE.Mesh(new THREE.BoxGeometry(.92, .02, .006), new THREE.MeshStandardMaterial({ color: 0xF0D24A, roughness: .7 })); edge.position.set(0, .014, Z0 + CD - .004); pack2.add(edge); }
+const pack2B = addBody('pack2', pack2, 2.22, 3.24, -.2, .85, { fp:{hw:.45,hd:.715,top:.04,land:1}, cs:{ op:.28, m:.05, r:.02 } });
+pack2.children.forEach(o => { if (o.material && o.material.transparent) o.castShadow = false; });
+
 /* crumpled drafts — sharp creases, darker in the folds */
 const crumpleM = new THREE.MeshStandardMaterial({ color: 0xf6f3ee, vertexColors: true, roughness: .9 });
 function crumple(sd){ // paper creases are straight: a sum of folds along random planes, flat facets in between
@@ -1206,6 +1230,9 @@ const VIEW = {
       <div class="row2"><a class="dl" href="stickers/still-typing-stickers.zip" download>take the stickers ↓</a></div></div>` },
   diary:  { w:860, h:560, bg:'transparent', html: diaryHTML, click: e => { const r = $('#spread')?.getBoundingClientRect(); flipPage(r && e && e.clientX < r.left + r.width/2 ? -1 : 1); return false; } },
   pack:   { w:420, h:620, bg:'transparent', r:0, html: () => `<div class="pk"><img class="pk-card" src="${packCardTex.userData.canvas.toDataURL()}" alt="still typing… sticker pack" draggable="false">
+      <div class="pk-bag"><span class="pk-zip"></span>${PACK_IN.map(([k,x,y,r])=>`<img src="${pkSrc(k)}" style="left:${x}%;top:${y}%;width:${Math.round(PKW[k][0]*.24)}px;transform:translate(-50%,-50%) rotate(${r}deg)" alt="${esc(STKTXT[k])}" draggable="false">`).join('')}<span class="pk-gloss"></span></div>
+      <a class="pk-dl" href="stickers/still-typing-stickers.zip" download>take the stickers ↓</a></div>` },
+  pack2:  { w:420, h:700, bg:'transparent', r:0, html: () => `<div class="pk"><img class="pk-card" src="${pack2CardTex.userData.canvas.toDataURL()}" alt="still typing… sticker pack" draggable="false">
       <div class="pk-bag"><span class="pk-zip"></span>${PACK_IN.map(([k,x,y,r])=>`<img src="${pkSrc(k)}" style="left:${x}%;top:${y}%;width:${Math.round(PKW[k][0]*.24)}px;transform:translate(-50%,-50%) rotate(${r}deg)" alt="${esc(STKTXT[k])}" draggable="false">`).join('')}<span class="pk-gloss"></span></div>
       <a class="pk-dl" href="stickers/still-typing-stickers.zip" download>take the stickers ↓</a></div>` },
   sticky: { w:360, h:360, bg:'var(--pale)', html: () => `<div style="position:relative;z-index:1;padding:40px 36px"><div class="when" style="margin-bottom:22px">thu 11:40 pm</div><div class="ln" style="font-size:22px;font-weight:500;margin-bottom:14px">rules:</div>${['don’t text first','do NOT double text'].map(t=>`<div class="ln s" style="font-size:25px;font-weight:500;margin-bottom:10px">${t}</div>`).join('')}<div class="ln" style="font-size:25px;font-weight:500">ok just don’t triple text</div></div>` },
